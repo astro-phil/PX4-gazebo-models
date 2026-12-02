@@ -1,0 +1,664 @@
+<?xml version="1.0"?>
+<!--
+  Flying wing: 232 g, 0.59 m span, two elevons, two 2 inch pusher propellers.
+
+  Converted from an Isaac Lab USD description. Frame: X forward, Y left, Z up,
+  origin at the USD body origin (the wing leading edge on the centreline).
+
+  Taken directly from the USD:
+  - airframe mass, centre of mass and inertia (all fixed links lumped, incl. motors and props)
+  - elevon mass/inertia, hinge position, hinge sweep (5.6 deg), travel (-15/+25 deg, positive = trailing edge up)
+  - elevon drive stiffness/damping (used as the position controller PD gains)
+  - box/cylinder visual geometry
+
+  Sensors: IMU, GNSS, barometer and magnetometer as in the other PX4 models, plus an I2C pitot
+  airspeed sensor at the nose (airspeed_link).
+
+  Aerodynamics: AdvancedLiftDrag fitted to the source afluid wing model (two wing surfaces with
+  the elevons as flaps, two fins, fuselage). Reference area = both wing surfaces 0.0598 m^2,
+  span 0.59 m, MAC 0.13 m. Against the source at 13 m/s: trim alpha 7.1 deg and elevon 9.2 deg
+  (source 7.1 / 9.3), trimmed stall 9.4 m/s (source 9.1 m/s). Lift, drag and pitching moment
+  match within about 0.015 / 0.005 / 0.003 for alpha -4..8 deg (lift 5% low at 10 deg). Past stall (above 12 deg)
+  the plugin's fixed flat-plate blend gives a softer lift break and about half the source drag.
+
+  Propulsion fitted to the USD bench point: 170 g static thrust at 55k rpm, 57.8 W shaft power,
+  CT0 = 0.2433, CP0 = 0.1809. MulticopterMotorModel has no advance-ratio model, so thrust is the
+  static value at every airspeed (the USD thrust falls linearly to zero at J = 0.8).
+-->
+<sdf version='1.9'>
+  <model name='flying_wing'>
+    <pose>0 0 0.052 0 -0.14 0</pose>
+    <link name='base_link'>
+      <pose>0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>-0.00263484 0 0.00000884173 0 0 0</pose>
+        <mass>0.2262</mass>
+        <inertia>
+          <ixx>0.00201522</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.000855976</iyy>
+          <iyz>0</iyz>
+          <izz>0.0028458</izz>
+        </inertia>
+      </inertial>
+      <!-- Ground contact (simulation aid, not in the USD): the fuselage collision is deeper
+           than the visual (bottom at z = -0.03) and a nose skid holds the wing 8 deg nose-up
+           on the ground, so it lifts off at about 9 m/s with neutral elevons (like a hand launch)
+           and the pusher props clear the ground. A tailless wing cannot rotate on its belly:
+           trailing-edge-up elevon makes downforce. -->
+      <collision name='fuselage_collision'>
+        <pose>-0.01 0 -0.0075 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.25 0.08 0.045</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.3</mu>
+              <mu2>0.3</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <collision name='nose_skid_collision'>
+        <pose>0.09 0 -0.0361 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.03 0.06 0.047</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.3</mu>
+              <mu2>0.3</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <collision name='wing_left_collision'>
+        <pose>-0.0545 0.174 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.105 0.232 0.012</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.3</mu>
+              <mu2>0.3</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <collision name='wing_right_collision'>
+        <pose>-0.0545 -0.174 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.105 0.232 0.012</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.3</mu>
+              <mu2>0.3</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name='fuselage_visual'>
+        <pose>-0.01 0 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.25 0.08 0.03</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.12 0.15 0.18 1</ambient>
+          <diffuse>0.12 0.15 0.18 1</diffuse>
+        </material>
+      </visual>
+      <visual name='nose_skid_visual'>
+        <pose>0.09 0 -0.0361 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.03 0.06 0.047</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.3 0.3 0.3 1</ambient>
+          <diffuse>0.3 0.3 0.3 1</diffuse>
+        </material>
+      </visual>
+      <visual name='autonomy_visual'>
+        <pose>0.08 0 0.002 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.05 0.064 0.014</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.28 0.12 1</ambient>
+          <diffuse>0.08 0.28 0.12 1</diffuse>
+        </material>
+      </visual>
+      <visual name='battery_visual'>
+        <pose>-0.005 0 0.0015 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.06 0.04 0.016</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.1 1</ambient>
+          <diffuse>0.08 0.08 0.1 1</diffuse>
+        </material>
+      </visual>
+      <visual name='wing_left_visual'>
+        <pose>-0.0545 0.174 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.105 0.232 0.012</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.18 0.42 0.75 1</ambient>
+          <diffuse>0.18 0.42 0.75 1</diffuse>
+        </material>
+      </visual>
+      <visual name='wing_right_visual'>
+        <pose>-0.0545 -0.174 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.105 0.232 0.012</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.18 0.42 0.75 1</ambient>
+          <diffuse>0.18 0.42 0.75 1</diffuse>
+        </material>
+      </visual>
+      <visual name='vertical_left_visual'>
+        <pose>-0.11 0.06 0.01 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.07 0.01 0.08</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.65 0.05 1</ambient>
+          <diffuse>0.95 0.65 0.05 1</diffuse>
+        </material>
+      </visual>
+      <visual name='vertical_right_visual'>
+        <pose>-0.11 -0.06 0.01 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.07 0.01 0.08</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.65 0.05 1</ambient>
+          <diffuse>0.95 0.65 0.05 1</diffuse>
+        </material>
+      </visual>
+      <visual name='motor_left_visual'>
+        <pose>-0.134 0.053 0 0 1.57079632679 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.006</radius>
+            <length>0.01</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.35 0.35 0.38 1</ambient>
+          <diffuse>0.35 0.35 0.38 1</diffuse>
+        </material>
+      </visual>
+      <visual name='motor_right_visual'>
+        <pose>-0.134 -0.053 0 0 1.57079632679 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.006</radius>
+            <length>0.01</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.35 0.35 0.38 1</ambient>
+          <diffuse>0.35 0.35 0.38 1</diffuse>
+        </material>
+      </visual>
+      <gravity>1</gravity>
+      <velocity_decay />
+      <self_collide>0</self_collide>
+      <sensor name="imu_sensor" type="imu">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>250</update_rate>
+        <imu>
+          <angular_velocity>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.0003394</stddev>
+                <dynamic_bias_stddev>3.8785e-05</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>1000</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </x>
+            <y>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </y>
+            <z>
+              <noise type="gaussian">
+                <mean>0</mean>
+                <stddev>0.004</stddev>
+                <dynamic_bias_stddev>0.006</dynamic_bias_stddev>
+                <dynamic_bias_correlation_time>300</dynamic_bias_correlation_time>
+              </noise>
+            </z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+      <sensor name="navsat_sensor" type="navsat">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>30</update_rate>
+      </sensor>
+      <sensor name="air_pressure_sensor" type="air_pressure">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <air_pressure>
+          <pressure>
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+          </pressure>
+        </air_pressure>
+      </sensor>
+      <sensor name="magnetometer_sensor" type="magnetometer">
+        <gz_frame_id>base_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <magnetometer>
+          <!-- 3mgauss RMS = 3e-7 tesla, noise modeled after IIS2MDC -->
+          <!-- Noise is in the units of the field: tesla with use_units_gauss=false (PX4 gz_bridge server.config),
+               gauss with the gz-sim default -->
+          <x>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </x>
+          <y>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </y>
+          <z>
+            <noise type="gaussian">
+              <stddev>3e-7</stddev>
+            </noise>
+          </z>
+        </magnetometer>
+      </sensor>
+    </link>
+
+    <!-- Pitot tube of the I2C differential pressure sensor, at the nose. gz_bridge publishes the
+         air_speed sensor of the link named airspeed_link as differential_pressure (SIM_GZ_EN_ASPD).
+         The sensor adds its noise in hPa: 0.01 hPa = 1 Pa RMS, an MS4525DO-class sensor. 100 Hz
+         is the rate the PX4 I2C airspeed drivers sample at. -->
+    <link name='airspeed_link'>
+      <pose>0.125 0 0 0 0 0</pose>
+      <inertial>
+        <mass>0.0001</mass>
+        <inertia>
+          <ixx>0.000000001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.000000001</iyy>
+          <iyz>0</iyz>
+          <izz>0.000000001</izz>
+        </inertia>
+      </inertial>
+      <visual name='pitot_visual'>
+        <pose>0 0 0 0 1.57079632679 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.002</radius>
+            <length>0.03</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.8 0.8 0.8 1</ambient>
+          <diffuse>0.8 0.8 0.8 1</diffuse>
+        </material>
+      </visual>
+      <sensor name='air_speed' type='air_speed'>
+        <gz_frame_id>airspeed_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <air_speed>
+          <pressure>
+            <noise type='gaussian'>
+              <mean>0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+          </pressure>
+        </air_speed>
+      </sensor>
+    </link>
+    <joint name='airspeed_joint' type='fixed'>
+      <parent>base_link</parent>
+      <child>airspeed_link</child>
+    </joint>
+
+    <link name='elevon_left'>
+      <pose>-0.092 0.18 0 0 0 -0.0980805</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.003</mass>
+        <inertia>
+          <ixx>0.0000116</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0000003</iyy>
+          <iyz>0</iyz>
+          <izz>0.0000119</izz>
+        </inertia>
+      </inertial>
+      <visual name='elevon_left_visual'>
+        <pose>-0.0125 -0.0105 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.025 0.213 0.004</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.9 0.12 0.08 1</ambient>
+          <diffuse>0.9 0.12 0.08 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <link name='elevon_right'>
+      <pose>-0.092 -0.18 0 0 0 0.0980805</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.003</mass>
+        <inertia>
+          <ixx>0.0000116</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0000003</iyy>
+          <iyz>0</iyz>
+          <izz>0.0000119</izz>
+        </inertia>
+      </inertial>
+      <visual name='elevon_right_visual'>
+        <pose>-0.0125 0.0105 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.025 0.213 0.004</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.9 0.12 0.08 1</ambient>
+          <diffuse>0.9 0.12 0.08 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <!-- Hinge axis is the elevon's local Y: positive rotation moves the trailing edge up. -->
+    <joint name='servo_0' type='revolute'>
+      <parent>base_link</parent>
+      <child>elevon_left</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit>
+          <lower>-0.261799</lower>
+          <upper>0.436332</upper>
+        </limit>
+      </axis>
+    </joint>
+    <joint name='servo_1' type='revolute'>
+      <parent>base_link</parent>
+      <child>elevon_right</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit>
+          <lower>-0.261799</lower>
+          <upper>0.436332</upper>
+        </limit>
+      </axis>
+    </joint>
+
+    <!-- Propeller mass is part of base_link (as in the USD); the rotor links only carry the spin inertia. -->
+    <link name='rotor_left'>
+      <pose>-0.139 0.053 0 0 1.57079632679 0</pose>
+      <inertial>
+        <mass>0.0001</mass>
+        <inertia>
+          <ixx>0.000000125</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.000000125</iyy>
+          <iyz>0</iyz>
+          <izz>0.00000025</izz>
+        </inertia>
+      </inertial>
+      <visual name='rotor_left_visual'>
+        <geometry>
+          <cylinder>
+            <radius>0.0254</radius>
+            <length>0.002</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.1 0.1 0.1 0.5</ambient>
+          <diffuse>0.1 0.1 0.1 0.5</diffuse>
+        </material>
+        <transparency>0.5</transparency>
+      </visual>
+    </link>
+    <link name='rotor_right'>
+      <pose>-0.139 -0.053 0 0 1.57079632679 0</pose>
+      <inertial>
+        <mass>0.0001</mass>
+        <inertia>
+          <ixx>0.000000125</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.000000125</iyy>
+          <iyz>0</iyz>
+          <izz>0.00000025</izz>
+        </inertia>
+      </inertial>
+      <visual name='rotor_right_visual'>
+        <geometry>
+          <cylinder>
+            <radius>0.0254</radius>
+            <length>0.002</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.1 0.1 0.1 0.5</ambient>
+          <diffuse>0.1 0.1 0.1 0.5</diffuse>
+        </material>
+        <transparency>0.5</transparency>
+      </visual>
+    </link>
+    <joint name='rotor_left_joint' type='revolute'>
+      <parent>base_link</parent>
+      <child>rotor_left</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+      </axis>
+    </joint>
+    <joint name='rotor_right_joint' type='revolute'>
+      <parent>base_link</parent>
+      <child>rotor_right</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e+16</lower>
+          <upper>1e+16</upper>
+        </limit>
+      </axis>
+    </joint>
+
+    <!-- Elevon servos: PD gains are the USD drive stiffness and damping. -->
+    <plugin filename="gz-sim-joint-position-controller-system"
+      name="gz::sim::systems::JointPositionController">
+      <joint_name>servo_0</joint_name>
+      <sub_topic>servo_0</sub_topic>
+      <p_gain>0.00218</p_gain>
+      <i_gain>0</i_gain>
+      <d_gain>0.0000135</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system"
+      name="gz::sim::systems::JointPositionController">
+      <joint_name>servo_1</joint_name>
+      <sub_topic>servo_1</sub_topic>
+      <p_gain>0.00218</p_gain>
+      <i_gain>0</i_gain>
+      <d_gain>0.0000135</d_gain>
+    </plugin>
+
+    <plugin filename="gz-sim-advanced-lift-drag-system" name="gz::sim::systems::AdvancedLiftDrag">
+      <!-- Fitted to the Isaac Lab afluid wing model (all five surfaces) by least squares over
+           9-20 m/s, alpha -6..14 deg, beta +-10 deg, body rates and elevon -15..25 deg; rate,
+           sideslip and elevon derivatives then matched exactly at 13 m/s, alpha 5 deg. -->
+      <link_name>base_link</link_name>
+      <air_density>1.225</air_density>
+      <forward>1 0 0</forward>
+      <upward>0 0 1</upward>
+      <cp>-0.0275 0 0</cp>
+      <area>0.0598</area>
+      <AR>5.821</AR>
+      <mac>0.13</mac>
+      <eff>0.588</eff>
+      <CL0>-0.1632</CL0>
+      <CLa>6.081</CLa>
+      <CD0>0.0615</CD0>
+      <Cem0>-0.0031</Cem0>
+      <Cema>0.2988</Cema>
+      <alpha_stall>0.3026</alpha_stall>
+      <Cema_stall>-0.2</Cema_stall>
+      <CYb>-0.4467</CYb>
+      <Cellb>-0.0057</Cellb>
+      <Cenb>0.0630</Cenb>
+      <CYp>-0.0152</CYp>
+      <Cellp>-0.8631</Cellp>
+      <Cenp>-0.0916</Cenp>
+      <CLq>-0.1184</CLq>
+      <Cemq>-0.0516</Cemq>
+      <CYr>0.1253</CYr>
+      <Cellr>0.0179</Cellr>
+      <Cenr>-0.0378</Cenr>
+      <num_ctrl_surfaces>2</num_ctrl_surfaces>
+      <!-- Per degree of joint angle. Positive joint angle = trailing edge up. -->
+      <control_surface>
+        <name>servo_0</name>
+        <index>0</index>
+        <direction>1</direction>
+        <CD_ctrl>0.00031</CD_ctrl>
+        <CY_ctrl>0</CY_ctrl>
+        <CL_ctrl>-0.00999</CL_ctrl>
+        <Cell_ctrl>-0.00304</Cell_ctrl>
+        <Cem_ctrl>0.00168</Cem_ctrl>
+        <Cen_ctrl>-0.00018</Cen_ctrl>
+      </control_surface>
+      <control_surface>
+        <name>servo_1</name>
+        <index>1</index>
+        <direction>1</direction>
+        <CD_ctrl>0.00031</CD_ctrl>
+        <CY_ctrl>0</CY_ctrl>
+        <CL_ctrl>-0.00999</CL_ctrl>
+        <Cell_ctrl>0.00304</Cell_ctrl>
+        <Cem_ctrl>0.00168</Cem_ctrl>
+        <Cen_ctrl>0.00018</Cen_ctrl>
+      </control_surface>
+    </plugin>
+
+    <!-- 170 g at 5761 rad/s (55k rpm, power-limited at 57.8 W): motorConstant = T / w^2,
+         momentConstant = CP0 * D / (2 pi CT0). Counter-rotating. -->
+    <plugin filename="gz-sim-multicopter-motor-model-system"
+      name="gz::sim::systems::MulticopterMotorModel">
+      <jointName>rotor_left_joint</jointName>
+      <linkName>rotor_left</linkName>
+      <turningDirection>cw</turningDirection>
+      <timeConstantUp>0.03</timeConstantUp>
+      <timeConstantDown>0.05</timeConstantDown>
+      <maxRotVelocity>5761</maxRotVelocity>
+      <motorConstant>5.028e-08</motorConstant>
+      <momentConstant>0.006</momentConstant>
+      <commandSubTopic>command/motor_speed</commandSubTopic>
+      <motorNumber>0</motorNumber>
+      <rotorDragCoefficient>0</rotorDragCoefficient>
+      <rollingMomentCoefficient>0</rollingMomentCoefficient>
+      <rotorVelocitySlowdownSim>50</rotorVelocitySlowdownSim>
+      <motorType>velocity</motorType>
+    </plugin>
+    <plugin filename="gz-sim-multicopter-motor-model-system"
+      name="gz::sim::systems::MulticopterMotorModel">
+      <jointName>rotor_right_joint</jointName>
+      <linkName>rotor_right</linkName>
+      <turningDirection>ccw</turningDirection>
+      <timeConstantUp>0.03</timeConstantUp>
+      <timeConstantDown>0.05</timeConstantDown>
+      <maxRotVelocity>5761</maxRotVelocity>
+      <motorConstant>5.028e-08</motorConstant>
+      <momentConstant>0.006</momentConstant>
+      <commandSubTopic>command/motor_speed</commandSubTopic>
+      <motorNumber>1</motorNumber>
+      <rotorDragCoefficient>0</rotorDragCoefficient>
+      <rollingMomentCoefficient>0</rollingMomentCoefficient>
+      <rotorVelocitySlowdownSim>50</rotorVelocitySlowdownSim>
+      <motorType>velocity</motorType>
+    </plugin>
+    <!-- Camera anchor: <model>_camera_rig at the vehicle, turned with its heading only, for a follow
+         camera that stays behind without rolling (PX4_GZ_FOLLOW_TARGET_SUFFIX=_camera_rig) -->
+    <plugin filename="libCameraRigPlugin.so" name="custom::CameraRigSystem"/>
+    <static>0</static>
+  </model>
+</sdf>
